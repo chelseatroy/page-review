@@ -1,0 +1,13 @@
+{
+  "name": "page-review",
+  "description": "Backend for page-review: GitHub-signed-in comments on GitHub Pages sites.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler d1 migrations apply page-review --remote && wrangler deploy"
+  },
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "^4.149.0"
+  },
+  "private": true
+}

@@ -1,0 +1,25 @@
+// page-review: a Cloudflare Worker with a D1 database. See the README for setup.
+// Pushing changes under worker/ to main deploys it (.github/workflows/deploy.yml).
+{
+  "name": "page-review",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  // review.js, the dashboard and the home page are plain files in public/.
+  "assets": { "directory": "public", "binding": "ASSETS" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "page-review",
+      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Once an hour, check whether issues made from comments have been closed.
+  "triggers": { "crons": ["17 * * * *"] },
+  "vars": {
+    "OWNER_LOGIN": "chelseatroy",
+    // Pages on these origins may load review.js and send comments.
+    "ALLOWED_ORIGINS": "https://chelseatroy.github.io"
+  }
+  // Secrets (set with `npx wrangler secret put NAME`): GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET.
+}

@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review comments</title>
+<style>
+  :root { --ink: #1b1f2a; --muted: #5b6478; --rule: #e3e7f0; --bg: #f6f7fb; --card: #fff; --accent: #1f3fa8;
+    --kudos-bg: #dff5e9; --kudos-ink: #11633b; --fb-bg: #fff1d6; --fb-ink: #7a4a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  button, input, select, textarea { font: inherit; }
+  button { cursor: pointer; }
+  header { background: #fff; border-bottom: 1px solid var(--rule); }
+  .bar { max-width: 1100px; margin: 0 auto; padding: 14px 20px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .bar h1 { font-size: 19px; margin: 0; flex: 1; }
+  .who { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
+  .who img { width: 26px; height: 26px; border-radius: 50%; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 20px 120px; display: grid; gap: 18px; }
+  .primary { border: 0; border-radius: 8px; padding: 9px 14px; background: var(--accent); color: #fff; font-weight: 600; }
+  .primary:disabled { background: #a9b4d6; cursor: default; }
+  .secondary { border: 1px solid #cfd5e3; border-radius: 8px; padding: 7px 12px; background: #fff; color: var(--ink); }
+  .link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; font-size: 13px; }
+  .danger { color: #b3261e; }
+  .notice { background: #fff8e1; border: 1px solid #f0d58a; border-radius: 10px; padding: 10px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); }
+  .tabs button { border: 0; background: none; padding: 8px 14px; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .filters label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .filters select, .filters input[type=search] { border: 1px solid #cfd5e3; border-radius: 8px; padding: 6px 8px; background: #fff; }
+  .summary { display: flex; flex-wrap: wrap; gap: 6px; }
+  .count-chip { border: 1px solid transparent; border-radius: 999px; padding: 4px 10px; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  .count-chip b { font-variant-numeric: tabular-nums; }
+  .count-chip.feedback { background: var(--fb-bg); color: var(--fb-ink); }
+  .count-chip.kudos { background: var(--kudos-bg); color: var(--kudos-ink); }
+  .count-chip.note { background: #eef1f7; color: #3a4256; }
+  .count-chip[aria-pressed="true"] { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
+  .count-chip:disabled { opacity: 0.45; cursor: default; }
+  .page { display: grid; gap: 10px; }
+  .page > h2 { font-size: 16px; margin: 8px 0 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .page > h2 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+  .cluster { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+  .cluster-head { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; background: #fbfcfe; border-bottom: 1px solid var(--rule); }
+  .cluster-head .what { flex: 1; min-width: 0; }
+  .cluster-head .label { font-weight: 600; overflow-wrap: anywhere; }
+  .cluster-head .section { font-size: 13px; color: var(--muted); }
+  .heat { min-width: 30px; text-align: center; border-radius: 999px; font-size: 13px; font-weight: 700; padding: 2px 8px; }
+  .comment { display: grid; grid-template-columns: 22px 1fr; gap: 4px 10px; padding: 10px 14px; border-top: 1px solid #f0f2f7; }
+  .comment:first-of-type { border-top: 0; }
+  .comment input { margin-top: 4px; }
+  .meta { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  .meta img { width: 20px; height: 20px; border-radius: 50%; }
+  .meta b { color: var(--ink); }
+  .meta .spacer { flex: 1; }
+  .quote { grid-column: 2; font-size: 13px; color: #3a4256; border-left: 3px solid #cfd5e3; padding-left: 8px; overflow-wrap: anywhere; }
+  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag { font-size: 12px; border-radius: 999px; padding: 1px 8px; }
+  .tag.kudos { background: var(--kudos-bg); color: var(--kudos-ink); }
+  .tag.feedback { background: var(--fb-bg); color: var(--fb-ink); }
+  .note { grid-column: 2; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .badge { font-size: 12px; border-radius: 999px; padding: 1px 8px; background: #eef1f7; color: #3a4256; text-decoration: none; }
+  .badge.fixed { background: var(--kudos-bg); color: var(--kudos-ink); }
+  .empty { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #f0f2f7; font-size: 14px; }
+  th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; background: #fbfcfe; }
+  td img { width: 24px; height: 24px; border-radius: 50%; vertical-align: middle; margin-right: 8px; }
+  td.actions { display: flex; gap: 12px; }
+  .selbar { position: fixed; left: 0; right: 0; bottom: 0; background: #1b1f2a; color: #fff; }
+  .selbar .inner { max-width: 1100px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 14px; align-items: center; }
+  .selbar .inner span { flex: 1; }
+  .selbar .secondary { background: transparent; color: #fff; border-color: #59607a; }
+  dialog { border: 0; border-radius: 14px; padding: 0; width: min(760px, 94vw); box-shadow: 0 20px 60px rgba(20, 30, 80, 0.3); }
+  dialog form { padding: 18px 20px; display: grid; gap: 12px; }
+  dialog h2 { margin: 0; font-size: 18px; }
+  dialog label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: #3a4256; }
+  dialog input[type=text], dialog textarea { border: 1px solid #cfd5e3; border-radius: 8px; padding: 8px; font-weight: 400; color: var(--ink); }
+  dialog textarea { min-height: 260px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  dialog .check { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .error { color: #b3261e; }
+  .center { max-width: 520px; margin: 60px auto; text-align: center; display: grid; gap: 14px; justify-items: center; }
+</style>
+</head>
+<body>
+<header><div class="bar"><h1>Review comments</h1><div class="who" id="who"></div></div></header>
+<main id="main"><p class="empty">Loading…</p></main>
+<div class="selbar" id="selbar" hidden><div class="inner"><span id="seltext"></span>
+  <button type="button" class="secondary" id="selclear">Clear selection</button>
+  <button type="button" class="primary" id="selissue">Make an issue</button></div></div>
+<dialog id="issue">
+  <form method="dialog" id="issueform">
+    <h2>Make a GitHub issue</h2>
+    <label>Repo <input type="text" id="irepo" required pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+"></label>
+    <label>Title <input type="text" id="ititle" required maxlength="250"></label>
+    <label class="check"><input type="checkbox" id="imention" checked> Mention the commenters, so GitHub tells them when it's fixed</label>
+    <label>Body (you can edit it) <textarea id="ibody"></textarea></label>
+    <p class="error" id="ierror" hidden></p>
+    <div class="row"><button type="submit" class="primary" id="icreate">Create issue</button><button type="button" class="secondary" id="icancel">Cancel</button></div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const API = location.origin;
+  const TOKEN_KEY = "page-review-dashboard-token";
+  let token = localStorage.getItem(TOKEN_KEY);
+  let data = null;
+  let tab = "feedback";
+  const filters = { site: "", status: "open", q: "", cats: new Set() };
+  const selected = new Set();
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s || "");
+
+  async function api(path, options = {}) {
+    const headers = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (options.body) headers["Content-Type"] = "application/json";
+    const response = await fetch(API + path, { ...options, headers });
+    const body = await response.json().catch(() => ({ ok: false, error: "The server didn't answer properly." }));
+    if (response.status === 401) {
+      token = null;
+      localStorage.removeItem(TOKEN_KEY);
+    }
+    if (!response.ok || !body.ok) throw Object.assign(new Error(body.error || "Something went wrong."), { status: response.status });
+    return body;
+  }
+
+  function signIn() {
+    const back = new URL(location.href);
+    back.search = "";
+    location.href = `${API}/auth/login?owner=1&return=${encodeURIComponent(back.href)}`;
+  }
+
+  function ago(t) {
+    const s = (Date.now() - t) / 1000;
+    if (s < 3600) return `${Math.max(1, Math.floor(s / 60))} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    if (s < 86400 * 30) return `${Math.floor(s / 86400)} d ago`;
+    return new Date(t).toLocaleDateString();
+  }
+
+  // The heading above a comment, unless it's just the page's own title.
+  const sectionOf = (c) => (c.section && c.section !== c.pageTitle ? c.section : null);
+  const label = (kind, id) => (data.presets[kind].find((p) => p.id === id) || { label: id }).label;
+  const status = (c) => (!c.issue ? "open" : c.issue.state === "open" ? "issue" : "done");
+  const isFeedback = (c) => c.feedback.length > 0 || (!c.kudos.length && !!c.note);
+
+  function focusUrl(c) {
+    const u = new URL(c.url);
+    u.searchParams.set("prv_focus", c.id);
+    return u.href;
+  }
+
+  // ---------- rendering ----------
+
+  function renderWho() {
+    $("who").innerHTML = data?.me
+      ? `<img src="${esc(data.me.avatar)}" alt=""> @${esc(data.me.login)} <button type="button" class="link" id="signout">Sign out</button>`
+      : "";
+    $("signout")?.addEventListener("click", async () => {
+      try { await api("/auth/logout", { method: "POST" }); } catch {}
+      token = null;
+      localStorage.removeItem(TOKEN_KEY);
+      boot();
+    });
+  }
+
+  function visibleComments() {
+    const q = filters.q.toLowerCase();
+    return data.comments.filter((c) => {
+      if (filters.site && c.site !== filters.site) return false;
+      if (tab === "feedback" && !isFeedback(c)) return false;
+      if (tab === "kudos" && !c.kudos.length) return false;
+      if (filters.status !== "all" && status(c) !== filters.status) return false;
+      if (q && ![c.note, c.label, c.section, c.pageTitle, c.login].some((s) => (s || "").toLowerCase().includes(q))) return false;
+      return true;
+    });
+  }
+
+  function render() {
+    renderWho();
+    const sites = [...new Set(data.comments.map((c) => c.site))].sort();
+    const parts = [];
+    if (!data.canMakeIssues) {
+      parts.push(`<div class="notice"><span>To turn comments into GitHub issues, this page needs your permission to open issues.</span>
+        <button type="button" class="secondary" data-act="signin">Sign in again to allow it</button></div>`);
+    }
+    parts.push(`<div class="tabs" role="tablist">
+      ${["feedback", "kudos", "people"].map((t) => `<button type="button" role="tab" data-tab="${t}" aria-selected="${tab === t}">${{ feedback: "Feedback", kudos: "Kudos", people: "People" }[t]}</button>`).join("")}
+    </div>`);
+    if (tab === "people") parts.push(peopleHtml());
+    else {
+      parts.push(`<div class="filters">
+        <label>Site <select data-filter="site"><option value="">All sites</option>${sites.map((s) => `<option ${s === filters.site ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
+        <label>Status <select data-filter="status">
+          ${[["open", "Not in an issue yet"], ["issue", "In an open issue"], ["done", "Closed or fixed"], ["all", "Everything"]].map(([v, t]) => `<option value="${v}" ${v === filters.status ? "selected" : ""}>${t}</option>`).join("")}
+        </select></label>
+        <label><input type="search" data-filter="q" placeholder="Search notes, people, pages" value="${esc(filters.q)}"></label>
+        <span style="flex:1"></span>
+        <label><input type="checkbox" data-act="share" ${data.share ? "checked" : ""}> Reviewers see each other's comments</label>
+        <button type="button" class="secondary" data-act="refresh" title="Check GitHub for closed issues">Check issues</button>
+      </div>`);
+      parts.push(tab === "feedback" ? feedbackHtml() : kudosHtml());
+    }
+    $("main").innerHTML = parts.join("");
+    renderSelbar();
+  }
+
+  function summaryHtml(list, kind) {
+    const counts = new Map(data.presets[kind].map((p) => [p.id, 0]));
+    let notes = 0;
+    for (const c of list) {
+      for (const id of c[kind]) counts.set(id, (counts.get(id) || 0) + 1);
+      if (kind === "feedback" && !c.feedback.length) notes++;
+    }
+    const chips = [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) =>
+      `<button type="button" class="count-chip ${kind}" data-cat="${esc(id)}" aria-pressed="${filters.cats.has(id)}" ${n ? "" : "disabled"}><b>${n}</b> ${esc(label(kind, id))}</button>`);
+    if (kind === "feedback") chips.push(`<button type="button" class="count-chip note" data-cat="__note" aria-pressed="${filters.cats.has("__note")}" ${notes ? "" : "disabled"}><b>${notes}</b> Notes with no button</button>`);
+    return `<div class="summary">${chips.join("")}</div>`;
+  }
+
+  function matchesCats(c, kind) {
+    if (!filters.cats.size) return true;
+    return [...filters.cats].some((cat) => (cat === "__note" ? kind === "feedback" && !c.feedback.length : c[kind].includes(cat)));
+  }
+
+  // Groups comments by page, then by the paragraph or figure they point at.
+  function grouped(list) {
+    const pages = new Map();
+    for (const c of list) {
+      const pk = `${c.site} ${c.page}`;
+      if (!pages.has(pk)) pages.set(pk, { site: c.site, page: c.page, title: c.pageTitle, url: c.url, clusters: new Map(), n: 0 });
+      const p = pages.get(pk);
+      p.n++;
+      if (!p.clusters.has(c.blockKey)) p.clusters.set(c.blockKey, []);
+      p.clusters.get(c.blockKey).push(c);
+    }
+    return [...pages.values()].sort((a, b) => b.n - a.n).map((p) => ({ ...p, clusters: [...p.clusters.values()].sort((a, b) => b.length - a.length) }));
+  }
+
+  function heatStyle(n) {
+    const levels = ["#fff4c2", "#ffd98a", "#ffb35c", "#ff7a45"];
+    return `background:${levels[Math.min(n, 4) - 1]}`;
+  }
+
+  function commentHtml(c, selectable) {
+    const tags = [...c.kudos.map((k) => `<span class="tag kudos">${esc(label("kudos", k))}</span>`),
+      ...c.feedback.map((f) => `<span class="tag feedback">${esc(label("feedback", f))}</span>`)].join("");
+    const issue = c.issue ? `<a class="badge ${c.issue.state === "fixed" ? "fixed" : ""}" href="https://github.com/${esc(c.issue.repo)}/issues/${c.issue.number}" target="_blank" rel="noopener">${
+      c.issue.state === "fixed" ? "Fixed ✓" : c.issue.state === "closed" ? "Closed" : "Issue"} #${c.issue.number}</a>` : "";
+    const quote = c.anchor.kind === "text" ? `<div class="quote">“${esc(clip(c.anchor.exact.replace(/\s+/g, " ").trim(), 300))}”</div>` : "";
+    return `<div class="comment">
+      ${selectable ? `<input type="checkbox" data-sel="${esc(c.id)}" ${selected.has(c.id) ? "checked" : ""} aria-label="Select this comment">` : "<span></span>"}
+      <div class="meta">${c.avatar ? `<img src="${esc(c.avatar)}" alt="">` : ""}<b>@${esc(c.login)}</b><span>${ago(c.created)}</span>
+        <a href="${esc(focusUrl(c))}" target="_blank" rel="noopener">see it on the page ↗</a><span class="spacer"></span>${issue}
+        <button type="button" class="link danger" data-del="${esc(c.id)}">Delete</button></div>
+      ${quote}
+      ${tags ? `<div class="tags">${tags}</div>` : ""}
+      ${c.note ? `<p class="note">${esc(c.note)}</p>` : ""}
+    </div>`;
+  }
+
+  function pagesHtml(list, selectable) {
+    if (!list.length) return `<p class="empty">Nothing here with these filters.</p>`;
+    return grouped(list).map((p) => `<section class="page">
+      <h2>${esc(p.title || p.page)} <small>${esc(p.site)} · ${p.n} comment${p.n === 1 ? "" : "s"}</small></h2>
+      ${p.clusters.map((cl) => {
+        const first = cl[0];
+        const ids = cl.map((c) => c.id);
+        const allSel = selectable && ids.every((id) => selected.has(id));
+        return `<div class="cluster">
+          <div class="cluster-head">
+            ${selectable ? `<input type="checkbox" data-selgroup="${esc(ids.join(","))}" ${allSel ? "checked" : ""} aria-label="Select this group">` : ""}
+            <div class="what"><div class="label">${esc(clip(clusterLabel(cl), 160))}</div>${sectionOf(first) ? `<div class="section">in ${esc(sectionOf(first))}</div>` : ""}</div>
+            <span class="heat" style="${heatStyle(cl.length)}" title="${cl.length} comment${cl.length === 1 ? "" : "s"} here">${cl.length}</span>
+          </div>
+          ${cl.map((c) => commentHtml(c, selectable)).join("")}
+        </div>`;
+      }).join("")}
+    </section>`).join("");
+  }
+
+  // The label of a group: the paragraph or figure, rather than one person's selection within it.
+  function clusterLabel(cl) {
+    const block = cl.find((c) => c.anchor.kind === "block");
+    if (block) return block.label;
+    const b = cl[0].anchor.block;
+    if (b && b.text) return `${{ p: "Paragraph", li: "List item", h1: "Heading", h2: "Heading", h3: "Heading", h4: "Heading", pre: "Code", blockquote: "Quote", table: "Table", figure: "Figure" }[b.tag] || "Section"} “${b.text}”`;
+    return cl[0].label;
+  }
+
+  function feedbackHtml() {
+    const base = visibleComments();
+    const list = base.filter((c) => matchesCats(c, "feedback"));
+    return summaryHtml(base, "feedback") + pagesHtml(list, true);
+  }
+
+  function kudosHtml() {
+    const base = visibleComments();
+    const list = base.filter((c) => matchesCats(c, "kudos"));
+    return summaryHtml(base, "kudos") + pagesHtml(list, false);
+  }
+
+  function peopleHtml() {
+    if (!data.users.length) return `<p class="empty">Nobody has signed in yet.</p>`;
+    return `<table><thead><tr><th>Person</th><th>Comments</th><th>Last seen</th><th></th></tr></thead><tbody>
+      ${data.users.map((u) => `<tr>
+        <td><img src="${esc(u.avatar)}" alt=""><a href="https://github.com/${esc(u.login)}" target="_blank" rel="noopener">@${esc(u.login)}</a>${u.name && u.name !== u.login ? ` <span class="empty">${esc(u.name)}</span>` : ""}${u.blocked ? ` <span class="badge">blocked</span>` : ""}</td>
+        <td>${u.comments}</td>
+        <td>${ago(u.last_seen)}</td>
+        <td class="actions">${u.login.toLowerCase() === data.me.login.toLowerCase() ? "" : `
+          ${u.comments ? `<button type="button" class="link danger" data-mod="clear" data-login="${esc(u.login)}">Delete all their comments</button>` : ""}
+          <button type="button" class="link ${u.blocked ? "" : "danger"}" data-mod="${u.blocked ? "unblock" : "block"}" data-login="${esc(u.login)}">${u.blocked ? "Unblock" : "Block"}</button>`}</td>
+      </tr>`).join("")}
+    </tbody></table>`;
+  }
+
+  function renderSelbar() {
+    const chosen = data.comments.filter((c) => selected.has(c.id));
+    const people = new Set(chosen.map((c) => c.login));
+    $("selbar").hidden = !chosen.length || tab !== "feedback";
+    $("seltext").textContent = `${chosen.length} comment${chosen.length === 1 ? "" : "s"} from ${people.size} ${people.size === 1 ? "person" : "people"} selected`;
+    $("selissue").disabled = !data.canMakeIssues;
+    $("selissue").title = data.canMakeIssues ? "" : "Sign in again to allow opening issues";
+  }
+
+  // ---------- events ----------
+
+  $("main").addEventListener("click", async (e) => {
+    const t = e.target.closest("button, input");
+    if (!t) return;
+    if (t.dataset.tab) {
+      tab = t.dataset.tab;
+      filters.cats.clear();
+      return render();
+    }
+    if (t.dataset.cat) {
+      filters.cats.has(t.dataset.cat) ? filters.cats.delete(t.dataset.cat) : filters.cats.add(t.dataset.cat);
+      return render();
+    }
+    if (t.dataset.sel) {
+      t.checked ? selected.add(t.dataset.sel) : selected.delete(t.dataset.sel);
+      return render();
+    }
+    if (t.dataset.selgroup) {
+      for (const id of t.dataset.selgroup.split(",")) t.checked ? selected.add(id) : selected.delete(id);
+      return render();
+    }
+    if (t.dataset.del) {
+      if (!confirm("Delete this comment? This can't be undone.")) return;
+      await act(() => api(`/api/comments/${encodeURIComponent(t.dataset.del)}`, { method: "DELETE" }));
+      selected.delete(t.dataset.del);
+      return reload();
+    }
+    if (t.dataset.mod) {
+      const who = `@${t.dataset.login}`;
+      const question = { clear: `Delete every comment from ${who}? This can't be undone.`, block: `Block ${who}? They won't be able to leave new comments.`, unblock: `Let ${who} comment again?` }[t.dataset.mod];
+      if (!confirm(question)) return;
+      await act(() => api("/api/moderate", { method: "POST", body: JSON.stringify({ action: t.dataset.mod, login: t.dataset.login }) }));
+      return reload();
+    }
+    if (t.dataset.act === "signin") return signIn();
+    if (t.dataset.act === "share") {
+      await act(() => api("/api/settings", { method: "POST", body: JSON.stringify({ share: t.checked }) }));
+      return reload();
+    }
+    if (t.dataset.act === "refresh") {
+      t.disabled = true;
+      t.textContent = "Checking…";
+      const r = await act(() => api("/api/issues/refresh", { method: "POST" }));
+      if (r) alert(r.checked ? `Checked ${r.checked} open issue${r.checked === 1 ? "" : "s"}; ${r.changed} changed.` : "No open issues to check.");
+      return reload();
+    }
+  });
+  $("main").addEventListener("change", (e) => {
+    const f = e.target.dataset.filter;
+    if (f) {
+      filters[f] = e.target.value;
+      render();
+    }
+  });
+  $("main").addEventListener("input", (e) => {
+    if (e.target.dataset.filter === "q") {
+      filters.q = e.target.value;
+      clearTimeout(window.__q);
+      window.__q = setTimeout(() => {
+        render();
+        const box = document.querySelector('[data-filter="q"]');
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      }, 250);
+    }
+  });
+
+  async function act(fn) {
+    try {
+      return await fn();
+    } catch (e) {
+      alert(e.message);
+      return null;
+    }
+  }
+
+  // ---------- making an issue ----------
+
+  // Keeps people's @handles in notes from pinging anyone.
+  const quiet = (s) => String(s || "").replace(/@(?=\w)/g, "@​");
+
+  function issueBody(chosen, mention) {
+    const handle = (login) => (mention ? `@${login}` : `\`${login}\``);
+    const lines = [];
+    for (const p of grouped(chosen)) {
+      lines.push(`### [${quiet(p.title || p.page)}](${p.url})`, "");
+      for (const cl of p.clusters) {
+        const sec = sectionOf(cl[0]) ? ` (in ${quiet(sectionOf(cl[0]))})` : "";
+        lines.push(`**[${quiet(clip(clusterLabel(cl), 200)).replace(/[[\]]/g, "")}](${focusUrl(cl[0])})**${sec}`, "");
+        for (const c of cl) {
+          const tags = c.feedback.map((f) => label("feedback", f)).concat(c.kudos.map((k) => label("kudos", k)));
+          const quote = c.anchor.kind === "text" ? ` on “${quiet(clip(c.anchor.exact.replace(/\s+/g, " ").trim(), 200))}”` : "";
+          let line = `- ${handle(c.login)}${quote}: ${tags.length ? tags.map((t) => `_${t}_`).join(", ") : ""}`;
+          if (c.note) line += `${tags.length ? ". " : ""}${quiet(c.note).replace(/\n+/g, " ")}`;
+          lines.push(line);
+        }
+        lines.push("");
+      }
+    }
+    const people = [...new Set(chosen.map((c) => c.login))];
+    if (mention) lines.push(`Flagged by ${people.map(handle).join(", ")}. Thank you! GitHub will let you know when this is fixed.`);
+    lines.push("", `<sub>Made from ${chosen.length} reader comment${chosen.length === 1 ? "" : "s"} with page-review.</sub>`);
+    return lines.join("\n");
+  }
+
+  function suggestTitle(chosen) {
+    const counts = new Map();
+    for (const c of chosen) for (const f of c.feedback) counts.set(f, (counts.get(f) || 0) + 1);
+    const top = [...counts].sort((a, b) => b[1] - a[1])[0];
+    const what = top ? label("feedback", top[0]).split(" (")[0] : "Reader feedback";
+    const p = chosen[0];
+    const where = [p.pageTitle, p.section].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" › ");
+    return clip(`${what}: ${where || p.page}`, 200);
+  }
+
+  let chosenForIssue = [];
+  $("selclear").addEventListener("click", () => {
+    selected.clear();
+    render();
+  });
+  $("selissue").addEventListener("click", () => {
+    chosenForIssue = data.comments.filter((c) => selected.has(c.id));
+    $("irepo").value = chosenForIssue[0].site;
+    $("ititle").value = suggestTitle(chosenForIssue);
+    $("imention").checked = true;
+    $("ibody").value = issueBody(chosenForIssue, true);
+    $("ierror").hidden = true;
+    $("icreate").disabled = false;
+    $("icreate").textContent = "Create issue";
+    $("issue").showModal();
+  });
+  $("imention").addEventListener("change", () => ($("ibody").value = issueBody(chosenForIssue, $("imention").checked)));
+  $("icancel").addEventListener("click", () => $("issue").close());
+  $("issueform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("icreate").disabled = true;
+    $("icreate").textContent = "Creating…";
+    try {
+      const r = await api("/api/issues", { method: "POST", body: JSON.stringify({
+        repo: $("irepo").value.trim(), title: $("ititle").value.trim(), body: $("ibody").value, ids: chosenForIssue.map((c) => c.id),
+      }) });
+      $("issue").close();
+      selected.clear();
+      await reload();
+      if (confirm(`Made issue #${r.number}. Open it on GitHub?`)) window.open(r.url, "_blank", "noopener");
+    } catch (ex) {
+      $("ierror").textContent = ex.message;
+      $("ierror").hidden = false;
+      $("icreate").disabled = false;
+      $("icreate").textContent = "Create issue";
+    }
+  });
+
+  // ---------- start ----------
+
+  async function reload() {
+    try {
+      data = await api("/api/dashboard");
+      for (const id of [...selected]) if (!data.comments.some((c) => c.id === id)) selected.delete(id);
+      render();
+    } catch (e) {
+      showGate(e);
+    }
+  }
+
+  function showGate(e) {
+    data = null;
+    renderWho();
+    $("selbar").hidden = true;
+    if (!token || e?.status === 401) {
+      $("main").innerHTML = `<div class="center"><p>This is where the site owner sees every comment readers have left, and turns them into GitHub issues.</p>
+        <button type="button" class="primary" id="go">Sign in with GitHub</button></div>`;
+      $("go").addEventListener("click", signIn);
+    } else if (e?.status === 403) {
+      $("main").innerHTML = `<div class="center"><p>This page is only for the site owner. To leave comments, use the Review button on the site itself.</p>
+        <button type="button" class="secondary" id="out">Sign out</button></div>`;
+      $("out").addEventListener("click", async () => {
+        try { await api("/auth/logout", { method: "POST" }); } catch {}
+        token = null;
+        localStorage.removeItem(TOKEN_KEY);
+        boot();
+      });
+    } else {
+      $("main").innerHTML = `<p class="error">${esc(e?.message || "Couldn't load comments.")}</p>`;
+    }
+  }
+
+  async function boot() {
+    const params = new URLSearchParams(location.search);
+    const code = params.get("prv_code");
+    if (code) {
+      history.replaceState(null, "", location.pathname);
+      try {
+        const r = await api("/auth/exchange", { method: "POST", body: JSON.stringify({ code }) });
+        token = r.token;
+        localStorage.setItem(TOKEN_KEY, token);
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+    if (!token) return showGate(null);
+    await reload();
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
