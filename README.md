@@ -26,10 +26,52 @@ Put this right before `</body>` in the site's layout:
 
 The site's origin has to be in `ALLOWED_ORIGINS` in `worker/wrangler.jsonc`. `https://chelseatroy.github.io` covers every GitHub Pages site under that account.
 
+If you run your own copy of the tool (see [Setting up your own copy](#setting-up-your-own-copy)), use your copy's address in place of `page-review.chelseatroy.workers.dev`.
+
+## Leaving a review
+
+You need a GitHub account. Nothing to install.
+
+1. On any page of the site, click **✎ Review this page** in the bottom-right corner. A panel opens on the right (on a phone, it slides up from the bottom).
+2. Click **Sign in with GitHub** and approve. GitHub brings you back to the same page, signed in. You stay signed in on that site until you click **Sign out**.
+3. Point at what you want to comment on, in one of two ways:
+   - **Select some text.** A **💬 Comment** button appears beside it. Click it.
+   - **Point at a whole paragraph, figure, animation or demo.** Move the mouse over it and click the **+** that appears at its left edge. On a phone, tap the thing first to make its **+** appear.
+4. In the panel, tap any **Kudos** buttons (like "This clicked for me") and any **Feedback** buttons (like "Wordy" or "Too fast, skipped a step") that fit. Tap a button again to un-tap it. Add a note in **Anything else?** if you like. You need at least one button or a note.
+5. Click **Save**.
+
+What else you can do:
+
+- **See comments on this page.** They're listed under the form, in the order they appear on the page. Click one to scroll to its spot, which lights up. Highlighted text on the page is amber for feedback and green for kudos; whole paragraphs and figures get a dashed outline. Click highlighted text to find its comment in the list.
+- **Delete your own comment** with the **Delete** link under it.
+- **Keep reading while reviewing.** The **–** button hides the panel but keeps highlights and the **+** buttons on; the corner button (now **✎ Reviewing**) brings the panel back. The **×** button turns review mode off. Review mode stays on as you move between pages in that browser tab, until you turn it off.
+- **Follow up on what happened.** A comment marked **In issue #12** has been turned into a GitHub issue; click the badge to see it. You were @-mentioned there, so GitHub notifies you when it's closed. After that the comment shows **Fixed ✓**.
+- If a comment says **This part of the page has changed**, the author edited that spot since the comment was left. The comment is still kept and listed.
+
+Whether you see other reviewers' comments, or only your own, is up to the site's author.
+
+## Using the dashboard
+
+The dashboard is where the site's author sees every comment from every site that uses this copy of the tool. Only the GitHub account set as `OWNER_LOGIN` in `worker/wrangler.jsonc` can open it.
+
+1. Go to https://page-review.chelseatroy.workers.dev/dashboard (or `/dashboard` on your own copy's address).
+2. Click **Sign in with GitHub**. GitHub asks for permission to open issues in your public repositories; approve it, since **Make an issue** needs it. (If you ever skipped that, a yellow notice on the dashboard has a button to sign in again and allow it.)
+
+What's on it:
+
+- **Feedback tab.** Comments grouped by page, and within a page by the paragraph or figure they point at, busiest first. The number on each group is how many comments it has. The row of buttons above counts each kind of feedback; click one or more to show only those. **Site**, **Status** and the search box narrow things further. **Status** starts on **Not in an issue yet**, which is your to-do list.
+- **see it on the page ↗** opens the page with that comment's spot highlighted and the panel open.
+- **Making an issue.** Tick the comments to act on, or tick a group's box to take the whole group. A bar at the bottom says how many comments and people you've picked; click **Make an issue**. Check the repo and title, edit the body if you like, and leave **Mention the commenters** ticked so GitHub tells them when it's fixed. Click **Create issue**. When the issue is closed (for example by a commit that says `fixes #12`), the comments become **Fixed ✓**. The tool checks once an hour; **Check issues** checks right away. An issue closed as "not planned" shows **Closed** instead.
+- **Kudos tab.** The same view for kudos, so you can see what's working.
+- **People tab.** Everyone who has signed in, with how many comments each has left. **Delete all their comments** removes every comment from one person; **Block** stops them leaving new ones (and **Unblock** undoes it).
+- **Reviewers see each other's comments.** Untick this so each reviewer sees only their own comments. You always see everything.
+- On the site itself, signed in as the owner, the panel has a **Heat map** switch that colors each paragraph and figure by how many people flagged it, and an **All comments ↗** link back to the dashboard.
+
 ## How it works
 
 - `worker/public/review.js` is the script that pages load. It draws highlights with the browser's CSS Custom Highlight API, so it never rewrites the page's HTML. Its panel lives in a shadow root, so its styles and the page's styles stay apart. It saves a quote of the selected text, plus the 40 characters on either side, so it can find the spot again after the page is edited. If the text changes too much, the comment is still listed, marked as no longer highlightable.
-- `worker/public/dashboard.html` is the owner's dashboard, at `/dashboard`.
+- `worker/public/dashboard.html` is the owner's dashboard, at `/dashboard` (see [Using the dashboard](#using-the-dashboard)).
+- `worker/secret` saves a value from the clipboard as one of the Worker's GitHub secrets (see step 6 below).
 - `worker/src/index.js` is a Cloudflare Worker with a D1 database. It handles the GitHub sign-in, stores comments, and opens and checks issues. Its header comment lists every endpoint.
 - `worker/src/presets.js` holds the kudos and feedback buttons. Edit that file to change them.
 - `worker/migrations/` holds the database tables. To change a table, add a new numbered `.sql` file instead of editing an old one.
@@ -42,19 +84,26 @@ The site's origin has to be in `ALLOWED_ORIGINS` in `worker/wrangler.jsonc`. `ht
 - On the dashboard's **People** tab the owner can delete all of one person's comments, and block them from leaving more. Blocking can be undone.
 - Signing in to the dashboard also asks GitHub for permission to open issues in public repos. That token is stored encrypted, and is used only to open issues and check whether they're closed (once an hour, and when you press **Check issues**).
 
-## Setting it up
+## Setting up your own copy
 
-1. **A GitHub OAuth app.** On GitHub, go to Settings → Developer settings → OAuth Apps → New OAuth App:
-   - Application name: `page-review`
-   - Homepage URL: `https://page-review.chelseatroy.workers.dev/`
-   - Authorization callback URL: `https://page-review.chelseatroy.workers.dev/auth/callback`
+This copy of the tool belongs to `chelseatroy`: its dashboard opens only for that account, and only sites under `https://chelseatroy.github.io` can use it. To review your own sites and have your own dashboard, run your own copy. It's free on Cloudflare's free plan. You'll need a Cloudflare account and Node.js.
 
-   Then generate a client secret.
-2. **The database.** From `worker/`, run `npx wrangler d1 create page-review` and put the `database_id` it prints into `wrangler.jsonc`.
-3. **Deploy.** From `worker/`, run `npm run deploy`. That applies the migrations and deploys the Worker.
-4. **The secrets.** Run `npx wrangler secret put GITHUB_CLIENT_ID` and `npx wrangler secret put GITHUB_CLIENT_SECRET`, pasting each value when asked. You can also set them in the Cloudflare dashboard under Workers → page-review → Settings → Variables and Secrets.
+1. **Get the code.** Fork this repo on GitHub and clone your fork.
+2. **Make it yours.** In `worker/wrangler.jsonc`, set `OWNER_LOGIN` to your GitHub username and `ALLOWED_ORIGINS` to your site's origin, like `https://yourname.github.io`. Separate several origins with commas.
+3. **Log in to Cloudflare.** From `worker/`, run `npm install`, then `npx wrangler login` and approve in the browser window it opens.
+4. **Make the database and deploy.** From `worker/`, run `npx wrangler d1 create page-review` and put the `database_id` it prints into `wrangler.jsonc`. Then run `npm run deploy`. It prints your copy's address, like `https://page-review.yourname.workers.dev`.
+5. **Register a GitHub OAuth app.** Go to https://github.com/settings/developers, choose **OAuth Apps** in the left sidebar, and click **New OAuth app**. Fill in:
+   - **Application name:** anything; readers see it when they sign in. For example `yourname-page-review`.
+   - **Homepage URL:** your copy's address, like `https://page-review.yourname.workers.dev/`
+   - **Authorization callback URL** (GitHub may call it **Redirect URI**): your copy's address followed by `/auth/callback`, like `https://page-review.yourname.workers.dev/auth/callback`
+   - **Expire user access tokens:** leave it **unchecked**. The dashboard keeps your token to open issues and check them hourly, and doesn't renew expired ones.
+   - **Enable Device Flow:** leave it unchecked.
 
-After that, pushing a change under `worker/` to `main` deploys it through `.github/workflows/deploy.yml`, once the repo has the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. Those are the same kind of secrets the python-exercises backend uses. Until they're added, the workflow skips deploying.
+   Click **Register application**. The next page shows the **Client ID**. Click **Generate a new client secret**; GitHub shows the secret only once, so do step 6 right away.
+6. **Give the tool the client ID and secret.** On a Mac, copy the Client ID and run `worker/secret ID`, then copy the client secret and run `worker/secret SECRET`. Each should end with "✨ Success!". The script reads the clipboard, so the values never appear on screen. On other systems, run `npx wrangler secret put GITHUB_CLIENT_ID` and then `npx wrangler secret put GITHUB_CLIENT_SECRET` from `worker/`, pasting each value when asked. (You can also add both in the Cloudflare dashboard, under your Worker's **Settings → Variables and Secrets**. Deploys keep them either way, because `wrangler.jsonc` sets `keep_vars`.)
+7. **Add it to your site** as in [Adding it to a site](#adding-it-to-a-site), using your copy's address, and open your dashboard at your copy's address plus `/dashboard`.
+
+To deploy automatically when you push changes under `worker/` to `main`, add `CLOUDFLARE_API_TOKEN` (a Cloudflare API token from the "Edit Cloudflare Workers" template, plus D1 Write) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets. `.github/workflows/deploy.yml` then runs on every such push. Until they are added, it skips deploying. Without them, deploy from `worker/` with `npm run deploy`.
 
 Issues in repos that belong to an organization, like `MPCS-51042/materials`, can only be opened if the organization allows the OAuth app. GitHub asks the org owner about this the first time.
 
