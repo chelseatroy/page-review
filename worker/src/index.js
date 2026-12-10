@@ -45,8 +45,14 @@ class HttpError extends Error {
   }
 }
 
+// Values pasted into the Cloudflare dashboard often pick up spaces at either end.
+function tidySecrets(env) {
+  for (const k of ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]) if (typeof env[k] === "string") env[k] = env[k].trim();
+}
+
 export default {
   async fetch(request, env) {
+    tidySecrets(env);
     const url = new URL(request.url);
     const cors = corsHeaders(request, env, url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -62,6 +68,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    tidySecrets(env);
     ctx.waitUntil(refreshIssues(env));
   },
 };
