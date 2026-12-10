@@ -30,7 +30,7 @@ If you run your own copy of the tool (see [Setting up your own copy](#setting-up
 
 ## Leaving a review
 
-You need a GitHub account. Nothing to install.
+You need a GitHub account. Nothing to install, and no special link: go to the ordinary page on the site, the same address everyone reads. Any page of a site that has the script line (see [Adding it to a site](#adding-it-to-a-site)) can be reviewed; sites without it show no button.
 
 1. On any page of the site, click **✎ Review this page** in the bottom-right corner. A panel opens on the right (on a phone, it slides up from the bottom).
 2. Click **Sign in with GitHub** and approve. GitHub brings you back to the same page, signed in. You stay signed in on that site until you click **Sign out**.
@@ -60,7 +60,7 @@ The dashboard is where the site's author sees every comment from every site that
 What's on it:
 
 - **Feedback tab.** Comments grouped by page, and within a page by the paragraph or figure they point at, busiest first. The number on each group is how many comments it has. The row of buttons above counts each kind of feedback; click one or more to show only those. **Site**, **Status** and the search box narrow things further. **Status** starts on **Not in an issue yet**, which is your to-do list.
-- **see it on the page ↗** opens the page with that comment's spot highlighted and the panel open.
+- **see it on the page ↗** opens the page with that comment's spot highlighted and the panel open. It does this by adding `?prv_focus=<comment id>` to the page's address. The issues the tool makes use the same kind of link, so you never need to build one by hand.
 - **Making an issue.** Tick the comments to act on, or tick a group's box to take the whole group. A bar at the bottom says how many comments and people you've picked; click **Make an issue**. Check the repo and title, edit the body if you like, and leave **Mention the commenters** ticked so GitHub tells them when it's fixed. Click **Create issue**. When the issue is closed (for example by a commit that says `fixes #12`), the comments become **Fixed ✓**. The tool checks once an hour; **Check issues** checks right away. An issue closed as "not planned" shows **Closed** instead.
 - **Kudos tab.** The same view for kudos, so you can see what's working.
 - **People tab.** Everyone who has signed in, with how many comments each has left. **Delete all their comments** removes every comment from one person; **Block** stops them leaving new ones (and **Unblock** undoes it).
