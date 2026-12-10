@@ -225,6 +225,21 @@
     return parts.join(" > ");
   }
 
+  // Figures (SVG, canvas, images, frames) often animate, so their text isn't a stable way to
+  // recognize them. They're found by their place in the page instead, and other blocks are
+  // recognized by their text without the text inside any figures they contain.
+  const MEDIA = /^(svg|canvas|img|iframe|video)$/;
+
+  function stableText(el) {
+    if (MEDIA.test(el.tagName.toLowerCase())) return clean(el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("title") || "");
+    let text = "";
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement?.closest("svg, canvas, script, style, .katex-mathml") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) text += n.data;
+    return clean(text);
+  }
+
   function describeBlock(b, r) {
     return {
       tag: b.tagName.toLowerCase(),
@@ -232,7 +247,7 @@
       walk: b.dataset?.walk || null,
       embed: b.dataset?.embed || null,
       path: cssPath(b, r),
-      text: clip(clean(b.textContent), 120),
+      text: clip(stableText(b), 120),
     };
   }
 
@@ -240,7 +255,8 @@
     if (d.id) return `#${d.id}`;
     if (d.walk) return `walk:${d.walk}`;
     if (d.embed) return `embed:${d.embed}`;
-    return `${d.tag}:${d.text.slice(0, 80) || d.path}`;
+    if (MEDIA.test(d.tag) || !d.text) return `${d.tag}@${d.path}`;
+    return `${d.tag}:${d.text.slice(0, 80)}`;
   }
 
   function findBlock(d, r) {
@@ -258,20 +274,21 @@
     }
     if (d.walk) return q(`[data-walk="${CSS.escape(d.walk)}"]`);
     if (d.embed) return q(`[data-embed="${CSS.escape(d.embed)}"]`);
-    const head = d.text.slice(0, 40);
+    const head = d.text.replace(/…$/, "").slice(0, 40);
+    const media = MEDIA.test(d.tag);
     if (d.path) {
       const el = q(`:scope > ${d.path}`);
-      if (el && (!head || clean(el.textContent).startsWith(head))) return el;
+      if (el && el.tagName.toLowerCase() === d.tag && (media || !head || stableText(el).startsWith(head))) return el;
     }
-    if (head.length >= 10) {
-      for (const el of r.querySelectorAll(d.tag)) if (clean(el.textContent).startsWith(head)) return el;
+    if (!media && head.length >= 10) {
+      for (const el of r.querySelectorAll(d.tag)) if (stableText(el).startsWith(head)) return el;
     }
     return null;
   }
 
   function labelFor(b) {
     const tag = b.tagName.toLowerCase();
-    const words = clip(clean(b.textContent), 70);
+    const words = clip(stableText(b), 70);
     if (b.dataset?.walk) return `Walkthrough “${b.dataset.walk}”`;
     if (b.matches(".embed")) return "Embedded demo";
     if (b.matches(".predict")) return `Prediction card “${clip(words, 50)}”`;
