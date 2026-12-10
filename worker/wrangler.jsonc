@@ -10,7 +10,7 @@
     {
       "binding": "DB",
       "database_name": "page-review",
-      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "database_id": "f5c65aeb-cd2d-4f59-96db-3f02cf7c224b",
       "migrations_dir": "migrations"
     }
   ],
