@@ -4,6 +4,8 @@
   "name": "page-review",
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
+  // Keep variables added in the Cloudflare dashboard when deploying, instead of wiping them.
+  "keep_vars": true,
   // review.js, the dashboard and the home page are plain files in public/.
   "assets": { "directory": "public", "binding": "ASSETS" },
   "d1_databases": [

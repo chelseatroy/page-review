@@ -46,13 +46,11 @@ class HttpError extends Error {
 }
 
 // Values pasted into the Cloudflare dashboard often pick up spaces at either end.
-function tidySecrets(env) {
-  for (const k of ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]) if (typeof env[k] === "string") env[k] = env[k].trim();
-}
+const clientId = (env) => (env.GITHUB_CLIENT_ID || "").trim();
+const clientSecret = (env) => (env.GITHUB_CLIENT_SECRET || "").trim();
 
 export default {
   async fetch(request, env) {
-    tidySecrets(env);
     const url = new URL(request.url);
     const cors = corsHeaders(request, env, url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -68,7 +66,6 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    tidySecrets(env);
     ctx.waitUntil(refreshIssues(env));
   },
 };
@@ -161,7 +158,7 @@ async function sha256(text) {
 
 // The owner's GitHub token is stored encrypted with a key derived from the OAuth client secret.
 async function tokenKey(env) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.GITHUB_CLIENT_SECRET || "dev"), "HKDF", false, ["deriveKey"]);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(clientSecret(env) || "dev"), "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(16), info: new TextEncoder().encode("page-review gh_token") },
     base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"],
@@ -196,7 +193,7 @@ function isLocalDev(env, url) {
 async function authLogin(env, url) {
   const target = checkReturnUrl(env, url, url.searchParams.get("return") || "");
   const owner = url.searchParams.get("owner") === "1";
-  if (!env.GITHUB_CLIENT_ID) throw new HttpError(500, "GITHUB_CLIENT_ID isn't set.");
+  if (!clientId(env)) throw new HttpError(500, "GITHUB_CLIENT_ID isn't set.");
   const state = randomToken(18);
   const now = Date.now();
   await env.DB.batch([
@@ -205,7 +202,7 @@ async function authLogin(env, url) {
       .bind(state, JSON.stringify({ ret: target.href, owner }), now),
   ]);
   const gh = new URL("https://github.com/login/oauth/authorize");
-  gh.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
+  gh.searchParams.set("client_id", clientId(env));
   gh.searchParams.set("redirect_uri", `${url.origin}/auth/callback`);
   gh.searchParams.set("state", state);
   gh.searchParams.set("scope", owner ? "public_repo" : "");
@@ -226,8 +223,8 @@ async function authCallback(env, url) {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({
-      client_id: env.GITHUB_CLIENT_ID,
-      client_secret: env.GITHUB_CLIENT_SECRET,
+      client_id: clientId(env),
+      client_secret: clientSecret(env),
       code: url.searchParams.get("code"),
       redirect_uri: `${url.origin}/auth/callback`,
     }),
