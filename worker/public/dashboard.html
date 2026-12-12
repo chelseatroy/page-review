@@ -71,6 +71,9 @@
   .selbar .inner { max-width: 1100px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 14px; align-items: center; }
   .selbar .inner span { flex: 1; }
   .selbar .secondary { background: transparent; color: #fff; border-color: #59607a; }
+  .selbar .danger-fill { background: #b3261e; color: #fff; border-color: #b3261e; }
+  .page h2 { display: flex; gap: 10px; align-items: baseline; }
+  .page h2 input { align-self: center; }
   dialog { border: 0; border-radius: 14px; padding: 0; width: min(760px, 94vw); box-shadow: 0 20px 60px rgba(20, 30, 80, 0.3); }
   dialog form { padding: 18px 20px; display: grid; gap: 12px; }
   dialog h2 { margin: 0; font-size: 18px; }
@@ -88,6 +91,7 @@
 <main id="main"><p class="empty">Loading…</p></main>
 <div class="selbar" id="selbar" hidden><div class="inner"><span id="seltext"></span>
   <button type="button" class="secondary" id="selclear">Clear selection</button>
+  <button type="button" class="danger-fill" id="seldelete">Delete selected</button>
   <button type="button" class="primary" id="selissue">Make an issue</button></div></div>
 <dialog id="issue">
   <form method="dialog" id="issueform">
@@ -265,8 +269,11 @@
 
   function pagesHtml(list, selectable) {
     if (!list.length) return `<p class="empty">Nothing here with these filters.</p>`;
-    return grouped(list).map((p) => `<section class="page">
-      <h2>${esc(p.title || p.page)} <small>${esc(p.site)} · ${p.n} comment${p.n === 1 ? "" : "s"}</small></h2>
+    return grouped(list).map((p) => {
+      const pageIds = p.clusters.flat().map((c) => c.id);
+      const pageSel = pageIds.every((id) => selected.has(id));
+      return `<section class="page">
+      <h2>${selectable ? `<input type="checkbox" data-selgroup="${esc(pageIds.join(","))}" ${pageSel ? "checked" : ""} aria-label="Select every comment on this page" title="Select every comment on this page">` : ""}<span>${esc(p.title || p.page)} <small>${esc(p.site)} · ${p.n} comment${p.n === 1 ? "" : "s"}</small></span></h2>
       ${p.clusters.map((cl) => {
         const first = cl[0];
         const ids = cl.map((c) => c.id);
@@ -280,7 +287,8 @@
           ${cl.map((c) => commentHtml(c, selectable)).join("")}
         </div>`;
       }).join("")}
-    </section>`).join("");
+    </section>`;
+    }).join("");
   }
 
   // The label of a group: the paragraph or figure, rather than one person's selection within it.
@@ -301,7 +309,7 @@
   function kudosHtml() {
     const base = visibleComments();
     const list = base.filter((c) => matchesCats(c, "kudos"));
-    return summaryHtml(base, "kudos") + pagesHtml(list, false);
+    return summaryHtml(base, "kudos") + pagesHtml(list, true);
   }
 
   function peopleHtml() {
@@ -321,7 +329,8 @@
   function renderSelbar() {
     const chosen = data.comments.filter((c) => selected.has(c.id));
     const people = new Set(chosen.map((c) => c.login));
-    $("selbar").hidden = !chosen.length || tab !== "feedback";
+    $("selbar").hidden = !chosen.length || tab === "people";
+    $("selissue").hidden = tab !== "feedback";
     $("seltext").textContent = `${chosen.length} comment${chosen.length === 1 ? "" : "s"} from ${people.size} ${people.size === 1 ? "person" : "people"} selected`;
     $("selissue").disabled = !data.canMakeIssues;
     $("selissue").title = data.canMakeIssues ? "" : "Sign in again to allow opening issues";
@@ -335,6 +344,7 @@
     if (t.dataset.tab) {
       tab = t.dataset.tab;
       filters.cats.clear();
+      selected.clear(); // so Delete selected never reaches comments on another tab
       return render();
     }
     if (t.dataset.cat) {
@@ -447,6 +457,15 @@
   $("selclear").addEventListener("click", () => {
     selected.clear();
     render();
+  });
+  $("seldelete").addEventListener("click", async () => {
+    const ids = [...selected];
+    if (!ids.length) return;
+    if (!confirm(`Delete ${ids.length} comment${ids.length === 1 ? "" : "s"}? This can't be undone.`)) return;
+    const r = await act(() => api("/api/comments/delete", { method: "POST", body: JSON.stringify({ ids }) }));
+    if (!r) return;
+    selected.clear();
+    await reload();
   });
   $("selissue").addEventListener("click", () => {
     chosenForIssue = data.comments.filter((c) => selected.has(c.id));

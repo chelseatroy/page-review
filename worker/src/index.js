@@ -23,6 +23,7 @@
 //   GET  /api/dashboard           -> { presets, me, share, canMakeIssues, comments, users }
 //   POST /api/settings            -> { share: true|false }: may reviewers see each other's comments
 //   POST /api/moderate            -> { action: "clear"|"block"|"unblock", login }
+//   POST /api/comments/delete     -> { ids }: deletes those comments at once; responds { deleted }
 //   POST /api/issues              -> { repo, title, body, ids }: opens an issue, links the comments
 //   POST /api/issues/refresh      -> checks linked issues for being closed (also runs hourly)
 
@@ -87,6 +88,7 @@ async function route(request, env, url) {
   if (pathname === "/api/dashboard" && method === "GET") return getDashboard(request, env);
   if (pathname === "/api/settings" && method === "POST") return postSettings(request, env);
   if (pathname === "/api/moderate" && method === "POST") return postModerate(request, env);
+  if (pathname === "/api/comments/delete" && method === "POST") return deleteComments(request, env);
   if (pathname === "/api/issues" && method === "POST") return postIssue(request, env, url);
   if (pathname === "/api/issues/refresh" && method === "POST") {
     await requireOwner(request, env);
@@ -430,6 +432,17 @@ async function deleteComment(request, env, id) {
 }
 
 // ---------- the owner's dashboard ----------
+
+// Deletes many comments at once, like a whole chapter's once its fixes are in.
+async function deleteComments(request, env) {
+  await requireOwner(request, env);
+  const { ids } = await body(request);
+  if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== "string")) throw new HttpError(400, "Say which comments.");
+  if (ids.length > 1000) throw new HttpError(400, "That's too many at once; pick 1,000 or fewer.");
+  const stmt = env.DB.prepare("DELETE FROM comments WHERE id = ?");
+  const results = await env.DB.batch(ids.map((id) => stmt.bind(id)));
+  return json({ ok: true, deleted: results.reduce((n, r) => n + (r.meta?.changes || 0), 0) });
+}
 
 async function getDashboard(request, env) {
   const me = await requireOwner(request, env);
