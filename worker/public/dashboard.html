@@ -71,7 +71,7 @@
   .selbar .inner { max-width: 1100px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 14px; align-items: center; }
   .selbar .inner span { flex: 1; }
   .selbar .secondary { background: transparent; color: #fff; border-color: #59607a; }
-  .selbar .danger-fill { background: #b3261e; color: #fff; border-color: #b3261e; }
+  .danger-fill { border: 0; border-radius: 8px; padding: 9px 14px; background: #b3261e; color: #fff; font-weight: 600; }
   .page h2 { display: flex; gap: 10px; align-items: baseline; }
   .page h2 input { align-self: center; }
   dialog { border: 0; border-radius: 14px; padding: 0; width: min(760px, 94vw); box-shadow: 0 20px 60px rgba(20, 30, 80, 0.3); }
@@ -111,7 +111,7 @@
   let token = localStorage.getItem(TOKEN_KEY);
   let data = null;
   let tab = "feedback";
-  const filters = { site: "", status: "open", q: "", cats: new Set() };
+  const filters = { site: "", person: "", status: "open", q: "", cats: new Set() };
   const selected = new Set();
 
   const $ = (id) => document.getElementById(id);
@@ -176,6 +176,7 @@
     const q = filters.q.toLowerCase();
     return data.comments.filter((c) => {
       if (filters.site && c.site !== filters.site) return false;
+      if (filters.person && c.login !== filters.person) return false;
       if (tab === "feedback" && !isFeedback(c)) return false;
       if (tab === "kudos" && !c.kudos.length) return false;
       if (filters.status !== "all" && status(c) !== filters.status) return false;
@@ -184,9 +185,17 @@
     });
   }
 
+  // Filtering never leaves hidden comments selected, so Delete selected only takes what's on screen.
+  function keepVisibleSelection() {
+    const kind = tab === "kudos" ? "kudos" : "feedback";
+    const shown = new Set(visibleComments().filter((c) => matchesCats(c, kind)).map((c) => c.id));
+    for (const id of [...selected]) if (!shown.has(id)) selected.delete(id);
+  }
+
   function render() {
     renderWho();
     const sites = [...new Set(data.comments.map((c) => c.site))].sort();
+    const people = [...new Set(data.comments.map((c) => c.login))].sort((a, b) => a.localeCompare(b));
     const parts = [];
     if (!data.canMakeIssues) {
       parts.push(`<div class="notice"><span>To turn comments into GitHub issues, this page needs your permission to open issues.</span>
@@ -199,6 +208,7 @@
     else {
       parts.push(`<div class="filters">
         <label>Site <select data-filter="site"><option value="">All sites</option>${sites.map((s) => `<option ${s === filters.site ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
+        <label>Person <select data-filter="person"><option value="">Everyone</option>${people.map((l) => `<option value="${esc(l)}" ${l === filters.person ? "selected" : ""}>@${esc(l)}</option>`).join("")}</select></label>
         <label>Status <select data-filter="status">
           ${[["open", "Not in an issue yet"], ["issue", "In an open issue"], ["done", "Closed or fixed"], ["all", "Everything"]].map(([v, t]) => `<option value="${v}" ${v === filters.status ? "selected" : ""}>${t}</option>`).join("")}
         </select></label>
@@ -349,6 +359,7 @@
     }
     if (t.dataset.cat) {
       filters.cats.has(t.dataset.cat) ? filters.cats.delete(t.dataset.cat) : filters.cats.add(t.dataset.cat);
+      keepVisibleSelection();
       return render();
     }
     if (t.dataset.sel) {
@@ -389,12 +400,14 @@
     const f = e.target.dataset.filter;
     if (f) {
       filters[f] = e.target.value;
+      keepVisibleSelection();
       render();
     }
   });
   $("main").addEventListener("input", (e) => {
     if (e.target.dataset.filter === "q") {
       filters.q = e.target.value;
+      keepVisibleSelection();
       clearTimeout(window.__q);
       window.__q = setTimeout(() => {
         render();
