@@ -18,12 +18,17 @@
 //   POST   /api/comments          -> body { site, page, url, pageTitle, section, anchor, blockKey,
 //                                     label, kudos, feedback, note }; responds { comment }
 //   DELETE /api/comments/ID       -> your own comment (the owner can delete any)
+//   GET    /api/book?site=        -> { me, chapters: { PAGE: { status, reviewers, accuracy, pedagogy } } }
+//                                    for books that release chapters one at a time. The owner also gets who.
+//   POST   /api/reviews           -> { site, page, accuracy, pedagogy }: "I've reviewed this chapter"
+//   POST   /api/reviews/undo      -> { site, page }: takes that back
 //
 // The owner only:
 //   GET  /api/dashboard           -> { presets, me, share, canMakeIssues, comments, users }
 //   POST /api/settings            -> { share: true|false }: may reviewers see each other's comments
 //   POST /api/moderate            -> { action: "clear"|"block"|"unblock", login }
 //   POST /api/comments/delete     -> { ids }: deletes those comments at once; responds { deleted }
+//   POST /api/book/status         -> { site, page, status: "draft"|"review" }: releases a chapter, or takes it back
 //   POST /api/issues              -> { repo, title, body, ids }: opens an issue, links the comments
 //   POST /api/issues/refresh      -> checks linked issues for being closed (also runs hourly)
 
@@ -84,6 +89,11 @@ async function route(request, env, url) {
   if (pathname === "/api/comments" && method === "POST") return postComment(request, env, url);
   const del = pathname.match(/^\/api\/comments\/([\w-]+)$/);
   if (del && method === "DELETE") return deleteComment(request, env, del[1]);
+
+  if (pathname === "/api/book" && method === "GET") return getBook(request, env, url);
+  if (pathname === "/api/book/status" && method === "POST") return postStatus(request, env);
+  if (pathname === "/api/reviews" && method === "POST") return postReview(request, env);
+  if (pathname === "/api/reviews/undo" && method === "POST") return undoReview(request, env);
 
   if (pathname === "/api/dashboard" && method === "GET") return getDashboard(request, env);
   if (pathname === "/api/settings" && method === "POST") return postSettings(request, env);
@@ -306,7 +316,7 @@ function bearer(request) {
 async function sessionFor(env, token) {
   if (!token) return null;
   return env.DB.prepare(
-    `SELECT s.login, s.gh_token, u.name, u.avatar, u.blocked FROM sessions s JOIN users u ON u.login = s.login
+    `SELECT s.login, s.gh_token, u.name, u.avatar, u.blocked, u.accuracy, u.pedagogy FROM sessions s JOIN users u ON u.login = s.login
      WHERE s.token_hash = ? AND s.expires > ?`,
   ).bind(await sha256(token), Date.now()).first();
 }
@@ -375,7 +385,10 @@ async function getPage(request, env, url) {
       : env.DB.prepare(`${COMMENT_SELECT} WHERE c.site = ? AND c.page = ? AND c.login = ? ORDER BY c.created`).bind(site, page, me.login);
     comments = (await query.all()).results.map((r) => commentJson(r, me));
   }
-  return json({ ok: true, presets: { kudos: KUDOS, feedback: FEEDBACK }, me: me && userJson(env, me), share, comments });
+  return json({
+    ok: true, presets: { kudos: KUDOS, feedback: FEEDBACK }, me: me && userJson(env, me), share, comments,
+    chapter: await chapterFor(env, site, page, me),
+  });
 }
 
 function text(value, max) {
@@ -429,6 +442,95 @@ async function deleteComment(request, env, id) {
   if (row.login !== me.login && !isOwner(env, me.login)) throw new HttpError(403, "You can only delete your own comments.");
   await env.DB.prepare("DELETE FROM comments WHERE id = ?").bind(id).run();
   return json({ ok: true });
+}
+
+// ---------- books: releasing chapters, and who has reviewed them ----------
+
+// Comments use the whole address (/my-book/#heaps); chapters use the part after the #.
+const chapterName = (page) => page.slice(page.indexOf("#") + 1);
+
+// What the review panel needs to offer "I've reviewed this chapter". Null unless the chapter is released.
+async function chapterFor(env, site, page, me) {
+  const name = chapterName(page);
+  const row = await env.DB.prepare("SELECT status FROM chapters WHERE site = ? AND page = ?").bind(site, name).first();
+  if (!row || row.status !== "review") return null;
+  const mine = me && await env.DB.prepare("SELECT accuracy, pedagogy FROM reviews WHERE site = ? AND page = ? AND login = ?")
+    .bind(site, name, me.login).first();
+  const roles = mine || me;
+  return { page: name, reviewed: !!mine, accuracy: !!roles?.accuracy, pedagogy: !!roles?.pedagogy };
+}
+
+async function getBook(request, env, url) {
+  const site = url.searchParams.get("site") || "";
+  const me = await currentUser(request, env);
+  const owner = !!me && isOwner(env, me.login);
+  const [status, reviews] = await env.DB.batch([
+    env.DB.prepare("SELECT page, status FROM chapters WHERE site = ?").bind(site),
+    env.DB.prepare(
+      `SELECT r.page, r.login, r.accuracy, r.pedagogy FROM reviews r JOIN users u ON u.login = r.login
+       WHERE r.site = ? AND u.blocked = 0 ORDER BY r.created`,
+    ).bind(site),
+  ]);
+  const chapters = {};
+  for (const r of status.results) {
+    chapters[r.page] = { status: r.status, reviewers: 0, accuracy: 0, pedagogy: 0, ...(owner ? { who: [] } : {}) };
+  }
+  for (const r of reviews.results) {
+    const c = chapters[r.page];
+    if (!c || isOwner(env, r.login)) continue;
+    c.reviewers += 1;
+    c.accuracy += r.accuracy;
+    c.pedagogy += r.pedagogy;
+    if (owner) c.who.push({ login: r.login, accuracy: !!r.accuracy, pedagogy: !!r.pedagogy });
+  }
+  return json({ ok: true, me: me && userJson(env, me), chapters });
+}
+
+function sitePage(b) {
+  const site = text(b.site, 140);
+  const page = text(b.page, 200);
+  if (!site || !REPO_RE.test(site) || !page) throw new HttpError(400, "Say which chapter of which site.");
+  return { site, page };
+}
+
+async function postStatus(request, env) {
+  await requireOwner(request, env);
+  const b = await body(request);
+  const { site, page } = sitePage(b);
+  if (b.status !== "draft" && b.status !== "review") throw new HttpError(400, "A chapter is either a draft or out for review.");
+  await env.DB.prepare(
+    `INSERT INTO chapters (site, page, status, changed) VALUES (?, ?, ?, ?)
+     ON CONFLICT (site, page) DO UPDATE SET status = excluded.status, changed = excluded.changed`,
+  ).bind(site, page, b.status, Date.now()).run();
+  return json({ ok: true, status: b.status });
+}
+
+async function postReview(request, env) {
+  const me = await requireUser(request, env);
+  if (me.blocked) throw new HttpError(403, "Reviewing is turned off for this account.");
+  if (isOwner(env, me.login)) throw new HttpError(400, "These counts are for outside reviewers, so yours isn't added.");
+  const b = await body(request);
+  const { site, page } = sitePage(b);
+  const accuracy = b.accuracy === true ? 1 : 0;
+  const pedagogy = b.pedagogy === true ? 1 : 0;
+  if (!accuracy && !pedagogy) throw new HttpError(400, "Pick accuracy, pedagogy or both first.");
+  const row = await env.DB.prepare("SELECT status FROM chapters WHERE site = ? AND page = ?").bind(site, page).first();
+  if (!row || row.status !== "review") throw new HttpError(400, "This chapter isn't out for review yet.");
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO reviews (site, page, login, accuracy, pedagogy, created) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (site, page, login) DO UPDATE SET accuracy = excluded.accuracy, pedagogy = excluded.pedagogy, created = excluded.created`,
+    ).bind(site, page, me.login, accuracy, pedagogy, Date.now()),
+    env.DB.prepare("UPDATE users SET accuracy = ?, pedagogy = ? WHERE login = ?").bind(accuracy, pedagogy, me.login),
+  ]);
+  return json({ ok: true, chapter: { page, reviewed: true, accuracy: !!accuracy, pedagogy: !!pedagogy } });
+}
+
+async function undoReview(request, env) {
+  const me = await requireUser(request, env);
+  const { site, page } = sitePage(await body(request));
+  await env.DB.prepare("DELETE FROM reviews WHERE site = ? AND page = ? AND login = ?").bind(site, page, me.login).run();
+  return json({ ok: true, chapter: { page, reviewed: false, accuracy: !!me.accuracy, pedagogy: !!me.pedagogy } });
 }
 
 // ---------- the owner's dashboard ----------

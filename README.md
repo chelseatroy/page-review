@@ -50,6 +50,18 @@ What else you can do:
 
 Whether you see other reviewers' comments, or only your own, is up to the site's author.
 
+**Finishing a chapter.** On a book that releases chapters for review, like *Algorithms in Motion*, the panel also asks what you're reviewing for: **accuracy** (is it correct?), **pedagogy** (does it teach well?) or both. When you've finished, click **I've reviewed this chapter**. The book's contents page counts you. The tool remembers your choice for the next chapter, and **Undo** takes your review back.
+
+## Releasing a book's chapters
+
+The tool can keep a status for each chapter of a book: **draft** or **ready for review**. A chapter is a draft until the owner releases it. The book's own code decides what to do with the status; *Algorithms in Motion* hides drafts from everyone but the owner and shows the owner a **Release for review** button (see `docs/assets/book.js` in that repo).
+
+- `GET /api/book?site=owner/repo` gives each chapter's status, and how many people have reviewed it: in all, for accuracy, and for pedagogy. The owner also sees who. The owner's own reviews and blocked people aren't counted.
+- `POST /api/book/status` with `{ site, page, status }` releases a chapter (`"review"`) or takes it back (`"draft"`). Only the owner can do this. Reviews are kept if a chapter goes back to being a draft.
+- `review.js` sends the page a `page-review:change` event when someone signs in or out, or finishes a review.
+
+Hiding a draft this way keeps it off the site. If the book's repo is public, its files can still be read there.
+
 ## Using the dashboard
 
 The dashboard is where the site's author sees every comment from every site that uses this copy of the tool. Only the GitHub account set as `OWNER_LOGIN` in `worker/wrangler.jsonc` can open it.

@@ -38,6 +38,7 @@
   let presets = { kudos: [], feedback: [] };
   let share = true;
   let comments = [];
+  let chapter = null; // set when this page is a book chapter that's out for review
   let loadedPage = null;
   let reviewing = false; // review mode: highlights and pointing tools on
   let panelOpen = false;
@@ -106,6 +107,12 @@
     signedOut();
     comments = [];
     render();
+    announce();
+  }
+
+  // Tells the page that who's signed in, or a chapter's review count, has changed.
+  function announce() {
+    window.dispatchEvent(new CustomEvent("page-review:change"));
   }
 
   // The page address without our sign-in and focus parameters.
@@ -123,6 +130,7 @@
     me = data.me;
     share = data.share;
     comments = data.comments;
+    chapter = data.chapter || null;
     loadedPage = key;
   }
 
@@ -478,6 +486,10 @@
   .note-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .badge { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: #eef1f7; color: #3a4256; text-decoration: none; }
   .badge.fixed { background: #dff5e9; color: #11633b; }
+  .chapter { display: grid; gap: 8px; border: 1px solid #dfe3ec; border-radius: 12px; padding: 12px; background: #f8f9fc; }
+  .chapter .group-label { margin: 0; }
+  .role { display: flex; gap: 8px; align-items: baseline; }
+  .done { margin: 0; color: #11633b; font-weight: 600; }
   .empty { color: #5b6478; font-size: 13px; margin: 0; }
   .floating { position: fixed; z-index: 2147483002; border: 0; border-radius: 999px; background: #1f3fa8; color: #fff;
     box-shadow: 0 3px 10px rgba(20, 30, 80, 0.3); font-size: 13px; font-weight: 600; padding: 6px 12px; }
@@ -553,6 +565,7 @@
       if (me.blocked) parts.push(`<p class="error">Commenting is turned off for this account.</p>`);
       else if (target) parts.push(composeHtml());
       else parts.push(`<p class="help">Select any text, or use the <b>+</b> beside a paragraph, figure or demo, to leave a comment.</p>`);
+      if (chapter && !me.owner && !me.blocked) parts.push(chapterHtml());
       parts.push(listHtml());
     }
     panelBody.innerHTML = parts.join("");
@@ -574,6 +587,35 @@
       <div class="row"><button type="submit" class="primary save">Save</button><button type="button" class="secondary cancel">Cancel</button></div>
       <p class="error" hidden></p>
     </form>`;
+  }
+
+  // Reviewers say what they review for, then mark the chapter as reviewed. Each is counted on the contents page.
+  function chapterHtml() {
+    const box = (role, label, about) => `<label class="role"><input type="checkbox" class="role-box" data-role="${role}" ${chapter[role] ? "checked" : ""}>
+      <span><b>${label}</b> ${about}</span></label>`;
+    return `<section class="chapter">
+      <p class="group-label">I'm reviewing this chapter for</p>
+      ${box("accuracy", "Accuracy:", "is it correct?")}
+      ${box("pedagogy", "Pedagogy:", "does it teach well?")}
+      ${chapter.reviewed
+        ? `<p class="done">✓ You've reviewed this chapter. Thank you!</p><div><button type="button" class="link unreview">Undo</button></div>`
+        : `<div><button type="button" class="primary reviewed" ${chapter.accuracy || chapter.pedagogy ? "" : "disabled"}>I've reviewed this chapter</button></div>`}
+    </section>`;
+  }
+
+  async function sendReview(path, message) {
+    try {
+      const data = await api(path, {
+        method: "POST",
+        body: JSON.stringify({ site: cfg.site, page: chapter.page, accuracy: chapter.accuracy, pedagogy: chapter.pedagogy }),
+      });
+      chapter = data.chapter;
+      toast(message);
+      announce();
+    } catch (e) {
+      toast(e.message);
+    }
+    renderPanel();
   }
 
   function listHtml() {
@@ -626,6 +668,19 @@
       target = null;
       return render();
     }
+    if (t.matches(".role-box")) {
+      const before = { ...chapter };
+      chapter[t.dataset.role] = t.checked;
+      if (!chapter.reviewed) return renderPanel();
+      if (!chapter.accuracy && !chapter.pedagogy) {
+        chapter = before;
+        renderPanel();
+        return toast("Pick at least one, or use Undo to take your review back.");
+      }
+      return sendReview("/api/reviews", "Saved.");
+    }
+    if (t.matches(".reviewed")) return sendReview("/api/reviews", "Thank you! Your review is counted.");
+    if (t.matches(".unreview")) return sendReview("/api/reviews/undo", "Your review is no longer counted.");
     if (t.matches(".heat")) {
       heat = t.checked;
       return paint();
@@ -932,6 +987,7 @@
         const data = await api("/auth/exchange", { method: "POST", body: JSON.stringify({ code }) });
         token = data.token;
         localStorage.setItem(TOKEN_KEY, token);
+        announce();
       } catch (e) {
         toast(e.message);
       }
