@@ -20,7 +20,7 @@ Put this right before `</body>` in the site's layout:
 ```
 
 - `data-repo` is the repo the site is built from. If you leave it out, it's guessed from the GitHub Pages address (`chelseatroy.github.io/your-repo/` becomes `chelseatroy/your-repo`).
-- `data-page="path+hash"` is for sites that show each page at its own `#hash`, like *Algorithms in Motion*. Without it, every `#hash` counts as the same page.
+- `data-page="path+hash"` is for sites that show each page at its own `#hash`, like *Algorithms, Frame by Frame*. Without it, every `#hash` counts as the same page.
 - `data-root` is a CSS selector for the part of the page people comment on. It defaults to `main`.
 - `data-blocks` adds selectors for things people can point at as a whole, like `".card, .demo"`. Paragraphs, list items, headings, figures, images, SVGs, tables, code, iframes, and the book's walkthroughs, prediction cards, quizzes and Python cells already work.
 
@@ -50,11 +50,11 @@ What else you can do:
 
 Whether you see other reviewers' comments, or only your own, is up to the site's author.
 
-**Finishing a chapter.** On a book that releases chapters for review, like *Algorithms in Motion*, the panel also asks what you're reviewing for: **accuracy** (is it correct?), **pedagogy** (does it teach well?) or both. When you've finished, click **I've reviewed this chapter**. The book's contents page counts you. The tool remembers your choice for the next chapter, and **Undo** takes your review back.
+**Finishing a chapter.** On a book that releases chapters for review, like *Algorithms, Frame by Frame*, the panel also asks what you're reviewing for: **accuracy** (is it correct?), **pedagogy** (does it teach well?) or both. When you've finished, click **I've reviewed this chapter**. The book's contents page counts you. The tool remembers your choice for the next chapter, and **Undo** takes your review back.
 
 ## Releasing a book's chapters
 
-The tool can keep a status for each chapter of a book: **draft** or **ready for review**. A chapter is a draft until the owner releases it. The book's own code decides what to do with the status; *Algorithms in Motion* hides drafts from everyone but the owner and shows the owner a **Release for review** button (see `docs/assets/book.js` in that repo).
+The tool can keep a status for each chapter of a book: **draft** or **ready for review**. A chapter is a draft until the owner releases it. The book's own code decides what to do with the status; *Algorithms, Frame by Frame* hides drafts from everyone but the owner and shows the owner a **Release for review** button (see `docs/assets/book.js` in that repo).
 
 - `GET /api/book?site=owner/repo` gives each chapter's status, and how many people have reviewed it: in all, for accuracy, and for pedagogy. The owner also sees who. The owner's own reviews and blocked people aren't counted.
 - `POST /api/book/status` with `{ site, page, status }` releases a chapter (`"review"`) or takes it back (`"draft"`). Only the owner can do this. Reviews are kept if a chapter goes back to being a draft.
